@@ -1,0 +1,66 @@
+# End-to-end: changes made while the backend is unreachable stay on the device as
+# "Aguardando envio" and are not lost. Start Metro pointing at an unreachable backend that keeps
+# the same session storage key (the project ref is the first label of the hostname):
+#   EXPO_PUBLIC_SUPABASE_URL=http://<project-ref>.localhost:9 npx expo start
+# Then run this flow, restart Metro with the real URL, relaunch the app and check that the
+# "Aguardando envio" badges disappear and the rows reach Supabase.
+# Prerequisite: an existing synced report in the "Buraco na via" category.
+appId: com.felipenunes.cidadaoativo
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*Buraco na via.*"
+    timeout: 60000
+
+# Create offline
+- tapOn: "Registrar problema"
+- extendedWaitUntil:
+    visible: ".*-46\\.65.*"
+    timeout: 30000
+- tapOn: "Iluminação pública"
+- tapOn:
+    id: "report-description"
+- inputText: "Poste apagado na esquina"
+- scrollUntilVisible:
+    element: "Salvar registro"
+    direction: DOWN
+- tapOn: "Salvar registro"
+- extendedWaitUntil:
+    visible: ".*Iluminação pública.*Aguardando envio.*"
+    timeout: 20000
+
+# Edit offline: protocolled, with the city protocol number
+- tapOn: ".*Buraco na via.*"
+- extendedWaitUntil:
+    visible: "Nova foto|Tirar foto"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Protocolado"
+    direction: DOWN
+- tapOn: "Protocolado"
+- tapOn:
+    id: "report-protocol"
+- inputText: "2026-778899"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Salvar alterações"
+    direction: DOWN
+- tapOn: "Salvar alterações"
+- extendedWaitUntil:
+    visible: ".*Buraco na via.*Protocolado, Aguardando envio.*"
+    timeout: 20000
+
+# Delete offline a report the server never saw: it is simply dropped
+- tapOn: ".*Iluminação pública.*"
+- extendedWaitUntil:
+    visible: "Nova foto|Tirar foto"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Excluir registro"
+    direction: DOWN
+- tapOn: "Excluir registro"
+- tapOn: "Excluir"
+- extendedWaitUntil:
+    notVisible: ".*Iluminação pública.*"
+    timeout: 10000

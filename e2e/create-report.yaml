@@ -1,0 +1,41 @@
+# End-to-end: create a report with GPS, address and a gallery photo, and wait until it is synced.
+# Prerequisites: logged-in user, location permission granted, a photo in the gallery.
+#   xcrun simctl location <udid> set -23.5614,-46.6559
+#   xcrun simctl privacy <udid> grant location com.felipenunes.cidadaoativo
+#   xcrun simctl addmedia <udid> photo.jpg
+# Run: maestro --device <udid> test e2e/create-report.yaml
+appId: com.felipenunes.cidadaoativo
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Meus registros"
+    timeout: 60000
+- tapOn: "Registrar problema"
+- extendedWaitUntil:
+    visible: ".*-46\\.65.*" # coordinates shown once the GPS fix arrives
+    timeout: 30000
+- tapOn: "Buraco na via"
+- tapOn:
+    id: "report-description"
+- inputText: "Buraco grande na faixa da direita"
+- tapOn: "Da galeria"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 20000
+- tapOn:
+    point: "16%,25%" # first photo of the iOS picker grid
+- extendedWaitUntil:
+    visible: "Nova foto"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Salvar registro"
+    direction: DOWN
+- tapOn: "Salvar registro"
+# List cards expose category, description, status and sync state in their accessibility label.
+- extendedWaitUntil:
+    visible: ".*Buraco na via.*Buraco grande na faixa da direita.*"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: ".*Aguardando envio.*"
+    timeout: 45000
