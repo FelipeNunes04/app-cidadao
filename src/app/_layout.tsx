@@ -1,18 +1,69 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
+import { SyncProvider } from '@/sync/SyncProvider';
+import { colors } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      // Data comes from the local database: never pause queries/mutations when offline.
+      queries: { networkMode: 'always', retry: 1 },
+      mutations: { networkMode: 'always' },
+    },
+  });
+}
+
+function RootNavigator() {
+  const { session, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (!isLoading) SplashScreen.hideAsync();
+  }, [isLoading]);
+
+  if (isLoading) return null;
+
+  const stack = (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.surface },
+        headerTintColor: colors.text,
+        contentStyle: { backgroundColor: colors.background },
+      }}>
+      <Stack.Protected guard={!!session}>
+        <Stack.Screen name="index" options={{ title: 'Meus registros' }} />
+        <Stack.Screen name="report/new" options={{ title: 'Novo registro', presentation: 'modal' }} />
+        <Stack.Screen name="report/[id]" options={{ title: 'Registro' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
+  );
+
+  return session ? (
+    <SyncProvider key={session.user.id} userId={session.user.id}>
+      {stack}
+    </SyncProvider>
+  ) : (
+    stack
+  );
+}
+
+export default function RootLayout() {
+  const [queryClient] = useState(createQueryClient);
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
