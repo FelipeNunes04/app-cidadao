@@ -4,6 +4,8 @@
 #   xcrun simctl privacy <udid> grant location com.felipenunes.cidadaoativo
 #   xcrun simctl addmedia <udid> photo.jpg
 # Run: maestro --device <udid> test e2e/create-report.yaml
+# The form is filled top to bottom (photo, category, description), so nothing has to be
+# scrolled back under the modal header.
 appId: com.felipenunes.cidadaoativo
 ---
 - launchApp:
@@ -13,12 +15,8 @@ appId: com.felipenunes.cidadaoativo
     timeout: 60000
 - tapOn: "Registrar problema"
 - extendedWaitUntil:
-    visible: ".*-46\\.65.*" # coordinates shown once the GPS fix arrives
-    timeout: 30000
-- tapOn: "Buraco na via"
-- tapOn:
-    id: "report-description"
-- inputText: "Buraco grande na faixa da direita"
+    visible: "Da galeria"
+    timeout: 10000
 - tapOn: "Da galeria"
 - extendedWaitUntil:
     visible: "Photos"
@@ -28,10 +26,38 @@ appId: com.felipenunes.cidadaoativo
 - extendedWaitUntil:
     visible: "Nova foto"
     timeout: 20000
+- tapOn:
+    id: "category-buraco"
+# With the photo preview the field sits low, behind the fixed save bar: bring it to the middle.
 - scrollUntilVisible:
-    element: "Salvar registro"
+    element:
+      id: "report-description"
     direction: DOWN
-- tapOn: "Salvar registro"
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "report-description"
+- inputText: "Buraco grande na faixa da direita"
+# Close the keyboard and let the save bar settle before touching anything else.
+- pressKey: Enter
+- waitForAnimationToEnd
+# Wait for the GPS fix (coordinates in the location card, below the photo preview).
+- scrollUntilVisible:
+    element: ".*-46\\.65.*"
+    direction: DOWN
+    timeout: 30000
+- waitForAnimationToEnd
+# Dev builds only: the LogBox toast at the bottom can cover the fixed save bar.
+- runFlow:
+    when:
+      visible: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "92%,93%"
+# A first tap right after a scroll fling can be absorbed by iOS: retry until the screen changes.
+- tapOn:
+    text: "Salvar registro"
+    retryTapIfNoChange: true
 # List cards expose category, description, status and sync state in their accessibility label.
 - extendedWaitUntil:
     visible: ".*Buraco na via.*Buraco grande na faixa da direita.*"

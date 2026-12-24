@@ -16,16 +16,34 @@ appId: com.felipenunes.cidadaoativo
 # Create offline
 - tapOn: "Registrar problema"
 - extendedWaitUntil:
-    visible: ".*-46\\.65.*"
-    timeout: 30000
-- tapOn: "Iluminação pública"
+    visible:
+      id: "category-iluminacao"
+    timeout: 10000
+- tapOn:
+    id: "category-iluminacao"
 - tapOn:
     id: "report-description"
 - inputText: "Poste apagado na esquina"
-- scrollUntilVisible:
-    element: "Salvar registro"
-    direction: DOWN
-- tapOn: "Salvar registro"
+# Close the keyboard and let the save bar settle before touching anything else.
+- pressKey: Enter
+- waitForAnimationToEnd
+# Wait for the GPS fix (coordinates in the location card, visible once the keyboard is closed).
+# No scrolling here: a tap right after a scroll fling is absorbed on iOS.
+- extendedWaitUntil:
+    visible: ".*-46\\.65.*"
+    timeout: 30000
+- waitForAnimationToEnd
+# Dev builds only: the LogBox toast at the bottom can cover the fixed save bar.
+- runFlow:
+    when:
+      visible: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "92%,93%"
+# A first tap right after a scroll fling can be absorbed by iOS: retry until the screen changes.
+- tapOn:
+    text: "Salvar registro"
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible: ".*Iluminação pública.*Aguardando envio.*"
     timeout: 20000
@@ -41,12 +59,24 @@ appId: com.felipenunes.cidadaoativo
 - tapOn: "Protocolado"
 - tapOn:
     id: "report-protocol"
+- eraseText: 40
 - inputText: "2026-778899"
 - pressKey: Enter
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element: "Salvar alterações"
     direction: DOWN
-- tapOn: "Salvar alterações"
+# Dev builds only: the LogBox toast at the bottom can cover the fixed save bar.
+- runFlow:
+    when:
+      visible: "Open debugger to view warnings."
+    commands:
+      - tapOn:
+          point: "92%,93%"
+# A first tap right after a scroll fling can be absorbed by iOS: retry until the screen changes.
+- tapOn:
+    text: "Salvar alterações"
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible: ".*Buraco na via.*Protocolado, Aguardando envio.*"
     timeout: 20000

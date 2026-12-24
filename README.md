@@ -43,7 +43,6 @@ React Native + TypeScript (Expo SDK 58, Expo Router), Supabase (Auth, Postgres c
 - Paginação da lista: o volume de registros por pessoa é pequeno.
 - Remoção da foto antiga no Storage quando o usuário troca a foto de um registro.
 - Exclusão de conta pelo app (LGPD), recuperação de senha e login social.
-- Miniatura na lista para registros vindos de outro aparelho (a foto aparece na tela de detalhe, por URL assinada).
 
 ## 3. Modelo de dados
 
@@ -86,7 +85,7 @@ gatilhos: abrir o app, voltar ao app, conexão voltar, puxar para atualizar, a c
 
 ## 4. Cuidados de segurança
 
-- **Sessão:** o refresh token fica no **Keychain (iOS) e no Keystore (Android)** via `expo-secure-store`, com `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`: não vai para backups nem para outro aparelho. Como alguns Keychains limitam o tamanho de cada item, o valor é dividido em pedaços (`src/lib/secureStorage.ts`, com testes). Nada de token no AsyncStorage. O refresh automático só roda com o app em primeiro plano.
+- **Sessão:** o refresh token fica no **Keychain (iOS) e no Keystore (Android)** via `expo-secure-store`, com `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`: não vai para backups nem para outro aparelho. Como alguns Keychains limitam o tamanho de cada item, o valor é dividido em pedaços (`src/lib/secureStorage.ts`, com testes). Nada de token no AsyncStorage. O refresh automático só roda com o app em primeiro plano. **Offline com o token expirado**, o app mantém a sessão salva em vez de deslogar (`src/features/auth/restoreSession.ts`): só um refresh rejeitado pelo servidor, ou o logout, encerra a sessão.
 - **Autorização no banco, não no app:** **RLS** em `reports` e no Storage. Cada usuário só lê e escreve as próprias linhas e a própria pasta de fotos. O trigger impede trocar o `user_id` ou o `created_at` de um registro. Não existe policy de DELETE.
 - **Segredos:** o app só leva a URL e a chave **publishable/anon**, que é pública por design. A proteção real é o RLS. A `service_role` nunca entra no app. O `.env` fica fora do git (`.env.example` documenta as variáveis).
 - **Fotos:** bucket privado, leitura por **URL assinada de 1 hora**, limite de 5 MB e só `image/jpeg`. Antes do envio, a foto é reduzida para no máximo 1280 px (nunca ampliada) e recodificada em JPEG, e **o arquivo enviado não tem EXIF**. Verificado no iOS 27: uma foto com GPS, marca/modelo do aparelho e data saiu sem nenhum desses campos.
@@ -147,6 +146,7 @@ Escolhi testar o que, se quebrar, **perde dados do usuário ou vaza a sessão**:
 | Arquivo | O que cobre |
 |---|---|
 | `src/sync/__tests__/syncEngine.test.ts` | Foto antes da linha; sem reenvio de foto; backoff e isolamento de falhas; exclusão offline; edição durante o envio continua pendente; pull com cursor; exclusão vinda de outro aparelho; regras de last-write-wins |
+| `src/features/auth/__tests__/restoreSession.test.ts` | Abrir o app **offline com o token expirado** mantém a sessão salva (em vez de mandar para o login); um refresh rejeitado pelo servidor desloga |
 | `src/lib/__tests__/secureStorage.test.ts` | Sessão maior que um item do Keychain; limpeza de pedaços antigos; escrita parcial tratada como "sem sessão"; chaves válidas |
 | `src/domain/__tests__/report.test.ts` | Regras do formulário: categoria, descrição, coordenadas, protocolo obrigatório quando "protocolado" |
 | `src/features/reports/__tests__/ReportListView.test.tsx` | Estados carregando, vazio, erro e lista, e o selo "Aguardando envio" |
@@ -159,7 +159,9 @@ Escolhi testar o que, se quebrar, **perde dados do usuário ou vaza a sessão**:
 - [x] Sessão restaurada do Keychain ao reabrir o app.
 - [x] Backend testado por script com dois usuários: RLS de leitura e escrita, trigger last-write-wins, constraints, bucket privado e policies do Storage.
 - [ ] Modo avião num aparelho físico (no simulador, a queda foi simulada apontando o app para um servidor inacessível).
-- [ ] Android: ver a seção de builds.
+- [x] **Token expirado + sem servidor:** com a validade do JWT reduzida para 60s, o app reabriu offline direto na lista. Antes da correção, caía no login. Com a conexão de volta, o token foi renovado sozinho e as escritas chegaram ao servidor.
+- [x] Android 15 (emulador): login, sincronização entre aparelhos (registro do iOS aparece no Android, com a foto) e criação de registro.
+- [x] Fluxos E2E do repositório (`e2e/`) executados duas vezes seguidas cada, sem falhas.
 
 ## Estrutura
 

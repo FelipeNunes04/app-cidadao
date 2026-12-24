@@ -37,7 +37,8 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       const result = await requestSync(userId, { force });
       setLastError(result.failed > 0 ? SERVER_UNREACHABLE : null);
     } catch (error) {
-      if (__DEV__) console.warn('[sync]', error);
+      // log, not warn: offline this fails on every retry and a warning would toast each time in dev.
+      if (__DEV__) console.log('[sync] failed:', error instanceof Error ? error.message : error);
       setLastError(SERVER_UNREACHABLE);
     } finally {
       setIsSyncing(false);
