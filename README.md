@@ -4,7 +4,7 @@ App para registrar problemas da cidade (buraco, poste apagado, lixo, calçada qu
 
 React Native + TypeScript (Expo SDK 58, Expo Router), Supabase (Auth, Postgres com RLS, Storage) e SQLite no aparelho.
 
-> **Download:** APK Android: _link do build EAS_ · Build de simulador iOS: _link do build EAS_
+> **Download:** [APK Android (v1.0.0)](https://github.com/FelipeNunes04/app-cidadao/releases/download/v1.0.0/cidadao-ativo-v1.0.0.apk). Crie uma conta na própria tela de login, sem confirmação de e-mail. No iOS, rode localmente (veja "Como rodar").
 
 ---
 
@@ -128,9 +128,10 @@ npx expo run:ios            # ou: npx expo run:android
 
 ### 3. Builds
 ```bash
-eas build --profile preview --platform android   # APK instalável
+eas build --profile preview --platform android   # APK instalável (variáveis públicas vêm do ambiente "preview" do EAS)
 eas build --profile preview --platform ios       # build para o simulador iOS
 ```
+O APK da v1.0.0 foi gerado localmente (`npx expo prebuild -p android && cd android && ./gradlew assembleRelease`), porque a cota gratuita do EAS Build do mês tinha acabado.
 
 ### Qualidade
 ```bash
