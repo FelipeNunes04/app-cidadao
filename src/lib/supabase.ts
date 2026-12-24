@@ -12,9 +12,14 @@ if (!url || !key) {
   throw new Error('Defina EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_KEY no arquivo .env (veja .env.example).');
 }
 
+/** Session persisted in the Keychain/Keystore under a fixed key (read directly when offline). */
+export const authStorage = createChunkedSecureStorage();
+export const AUTH_STORAGE_KEY = 'cidadao-auth';
+
 export const supabase = createClient(url, key, {
   auth: {
-    storage: createChunkedSecureStorage(),
+    storage: authStorage,
+    storageKey: AUTH_STORAGE_KEY,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,

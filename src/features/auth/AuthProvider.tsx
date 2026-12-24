@@ -1,11 +1,13 @@
-import type { Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { getDb } from '@/data/db';
 import { createLocalReports } from '@/data/localReports';
 import { wipeLocalPhotos } from '@/lib/photos';
-import { supabase } from '@/lib/supabase';
+import { AUTH_STORAGE_KEY, authStorage, supabase } from '@/lib/supabase';
+
+import { restoreSession } from './restoreSession';
 
 type AuthContextValue = {
   session: Session | null;
@@ -33,12 +35,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Restores the session from the Keychain/Keystore; works offline too.
-    supabase.auth
-      .getSession()
-      .then(({ data }) => setSession(data.session))
+    // Restores the session from the Keychain/Keystore, also offline with an expired token.
+    restoreSession({
+      getSession: () => supabase.auth.getSession(),
+      readStoredSession: () => authStorage.getItem(AUTH_STORAGE_KEY),
+      isNetworkError: isAuthRetryableFetchError,
+    })
+      .then((restored) => {
+        if (restored) setSession(restored);
+      })
       .finally(() => setIsLoading(false));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    // Only an explicit sign-out clears the session: a "no session" caused by a failed
+    // refresh while offline must not lock the user out of their local reports.
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (next) setSession(next);
+      else if (event === 'SIGNED_OUT') setSession(null);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
