@@ -8,6 +8,7 @@ import {
   Alert,
   Keyboard,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -149,7 +150,9 @@ export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submit
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={styles.container}
+        // iOS insets the scroll view for the keyboard natively; on Android (edge-to-edge,
+        // the window does not resize) leave room so the focused field can scroll above it.
+        contentContainerStyle={[styles.container, Platform.OS === 'android' && keyboardHeight > 0 && { paddingBottom: keyboardHeight }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets>
