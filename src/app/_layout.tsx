@@ -33,7 +33,8 @@ function RootNavigator() {
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.text,
+        headerTintColor: colors.primary,
+        headerTitleStyle: { color: colors.text, fontWeight: '600' },
         contentStyle: { backgroundColor: colors.background },
       }}>
       <Stack.Protected guard={!!session}>

@@ -4,10 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useReports } from '@/features/reports/queries';
-import { ReportListView, type ListState } from '@/features/reports/ReportListView';
+import { ReportListView, ReportThumbnail, type ListState } from '@/features/reports/ReportListView';
+import { usePhotoSource } from '@/features/reports/usePhotoSource';
+import type { LocalReport } from '@/domain/report';
 import { useSync } from '@/sync/SyncProvider';
-import { Banner } from '@/ui/components';
-import { colors, radius, spacing } from '@/ui/theme';
+import { Banner, Icon, icons } from '@/ui/components';
+import { colors, radius, shadow, spacing, font } from '@/ui/theme';
 
 export default function ReportsScreen() {
   const { session, signOut } = useAuth();
@@ -39,16 +41,21 @@ export default function ReportsScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={confirmSignOut} accessibilityRole="button" hitSlop={8}>
-              <Text style={{ color: colors.primary, fontSize: 16 }}>Sair</Text>
+            <Pressable onPress={confirmSignOut} accessibilityRole="button" hitSlop={12} style={styles.headerButton}>
+              <Text style={styles.headerButtonText}>Sair</Text>
             </Pressable>
           ),
         }}
       />
       {!isOnline ? (
-        <Banner message="Sem internet. Você pode registrar normalmente; enviaremos quando a conexão voltar." />
+        <Banner
+          tone="offline"
+          title="Você está sem internet"
+          message="Pode registrar normalmente: enviaremos quando a conexão voltar."
+          style={styles.banner}
+        />
       ) : pendingCount > 0 && lastError ? (
-        <Banner message={lastError} />
+        <Banner title="Envio pendente" message={lastError} style={styles.banner} />
       ) : null}
 
       <ReportListView
@@ -57,16 +64,18 @@ export default function ReportsScreen() {
         onRefresh={() => syncNow({ force: true })}
         onOpen={(id) => router.push({ pathname: '/report/[id]', params: { id } })}
         onCreate={() => router.push('/report/new')}
+        renderThumbnail={(r) => <RemoteThumbnail report={r} />}
       />
 
       {state.status === 'ready' && state.reports.length > 0 ? (
         <View style={styles.fabWrap} pointerEvents="box-none">
           <Pressable
-            style={({ pressed }) => [styles.fab, pressed && { opacity: 0.8 }]}
+            style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}
             onPress={() => router.push('/report/new')}
             accessibilityRole="button"
             accessibilityLabel="Registrar problema">
-            <Text style={styles.fabText}>+ Registrar problema</Text>
+            <Icon name={icons.plus} size={18} color={colors.primaryText} />
+            <Text style={styles.fabText}>Registrar problema</Text>
           </Pressable>
         </View>
       ) : null}
@@ -74,18 +83,25 @@ export default function ReportsScreen() {
   );
 }
 
+/** Falls back to a signed URL when the photo is not on this device (e.g. after logging in again). */
+function RemoteThumbnail({ report }: { report: LocalReport }) {
+  return <ReportThumbnail report={report} uri={usePhotoSource(report)} />;
+}
+
 const styles = StyleSheet.create({
-  fabWrap: { position: 'absolute', left: 0, right: 0, bottom: spacing.xl, alignItems: 'center' },
+  headerButton: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  headerButtonText: { ...font.body, color: colors.primary, fontWeight: '600' },
+  banner: { marginHorizontal: spacing.lg, marginTop: spacing.md },
+  fabWrap: { position: 'absolute', left: 0, right: 0, bottom: spacing.lg, alignItems: 'center' },
   fab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 54,
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
     borderRadius: radius.pill,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    ...shadow.floating,
   },
-  fabText: { color: colors.primaryText, fontSize: 16, fontWeight: '700' },
+  fabText: { ...font.body, color: colors.primaryText, fontWeight: '700' },
 });

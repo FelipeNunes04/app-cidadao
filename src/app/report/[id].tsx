@@ -1,12 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useDeleteReport, useReport, useSaveReport } from '@/features/reports/queries';
 import { ReportForm } from '@/features/reports/ReportForm';
 import { usePhotoSource } from '@/features/reports/usePhotoSource';
-import { Banner, Button, EmptyState, ErrorState, LoadingState } from '@/ui/components';
-import { spacing } from '@/ui/theme';
+import { Banner, Button, EmptyState, ErrorState, Icon, icons, LoadingState } from '@/ui/components';
+import { colors, spacing, font } from '@/ui/theme';
+
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function EditReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,10 +39,25 @@ export default function EditReportScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      {r.syncState === 'pending' ? (
-        <Banner message={r.lastError ? `Aguardando envio (última falha: ${r.lastError})` : 'Aguardando envio ao servidor.'} />
-      ) : null}
       <ReportForm
+        header={
+          <View style={{ gap: spacing.md }}>
+            {r.syncState === 'pending' ? (
+              <Banner
+                title="Aguardando envio"
+                message={
+                  r.lastError
+                    ? `Está salvo neste aparelho. Última falha: ${r.lastError}`
+                    : 'Está salvo neste aparelho e será enviado assim que houver conexão.'
+                }
+              />
+            ) : null}
+            <View style={styles.meta}>
+              <Icon name={icons.clock} size={14} color={colors.textMuted} />
+              <Text style={styles.metaText}>Registrado em {dateFormat.format(new Date(r.createdAt))}</Text>
+            </View>
+          </View>
+        }
         initialValues={{
           category: r.category,
           description: r.description,
@@ -63,11 +80,29 @@ export default function EditReportScreen() {
           )
         }
         footer={
-          <View style={{ marginTop: spacing.sm }}>
-            <Button title="Excluir registro" variant="danger" onPress={confirmDelete} loading={remove.isPending} />
+          <View style={styles.danger}>
+            <Button
+              title="Excluir registro"
+              variant="danger"
+              icon={icons.trash}
+              onPress={confirmDelete}
+              loading={remove.isPending}
+              accessibilityHint="Pede confirmação antes de excluir"
+            />
           </View>
         }
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  metaText: { ...font.footnote, color: colors.textMuted },
+  danger: {
+    marginTop: spacing.xl,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderStrong,
+  },
+});

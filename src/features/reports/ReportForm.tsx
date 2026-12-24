@@ -3,7 +3,17 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   CATEGORIES,
@@ -14,9 +24,21 @@ import {
   type ReportFormInput,
   type ReportFormValues,
 } from '@/domain/report';
-import { Button, Chip, SectionTitle, TextField } from '@/ui/components';
-import { colors, radius, spacing } from '@/ui/theme';
+import {
+  Button,
+  Card,
+  Icon,
+  icons,
+  InlineError,
+  OptionTile,
+  SectionTitle,
+  SegmentedControl,
+  TextField,
+} from '@/ui/components';
+import { colors, radius, spacing, font } from '@/ui/theme';
+import { useKeyboardHeight } from '@/ui/useKeyboardHeight';
 
+import { CATEGORY_ICON, STATUS_HINT, STATUS_TONE } from './presentation';
 import { useCurrentLocation } from './useCurrentLocation';
 
 type Props = {
@@ -26,6 +48,9 @@ type Props = {
   submitLabel: string;
   submitting: boolean;
   onSubmit: (values: ReportFormValues, pickedPhotoUri?: string) => void;
+  /** Rendered above the form, inside the scroll (e.g. a sync banner). */
+  header?: React.ReactNode;
+  /** Rendered after the last field, inside the scroll (e.g. the delete action). */
   footer?: React.ReactNode;
 };
 
@@ -39,8 +64,13 @@ const EMPTY: ReportFormInput = {
   protocolNumber: null,
 };
 
-export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submitting, onSubmit, footer }: Props) {
+const DESCRIPTION_MAX = 500;
+const STATUS_OPTIONS = STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s], tone: STATUS_TONE[s] }));
+
+export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submitting, onSubmit, header, footer }: Props) {
   const isEdit = !!initialValues;
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const [pickedPhotoUri, setPickedPhotoUri] = useState<string | undefined>();
   const location = useCurrentLocation();
 
@@ -84,44 +114,91 @@ export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submit
       }
     }
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, exif: false };
-    const result =
-      source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-    if (!result.canceled) setPickedPhotoUri(result.assets[0].uri);
+    try {
+      const result =
+        source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (!result.canceled) setPickedPhotoUri(result.assets[0].uri);
+    } catch {
+      Alert.alert(
+        source === 'camera' ? 'Câmera indisponível' : 'Galeria indisponível',
+        'Não foi possível abrir. Tente a outra opção.',
+      );
+    }
   };
 
   const photoUri = pickedPhotoUri ?? initialPhotoUri ?? null;
   const hasLocation = typeof latitude === 'number' && typeof longitude === 'number';
+  const locating = location.state.status === 'locating';
+
+  const photoButtons = (
+    <View style={styles.row}>
+      <View style={{ flex: 1 }}>
+        <Button
+          title={photoUri ? 'Nova foto' : 'Tirar foto'}
+          variant="secondary"
+          icon={icons.camera}
+          onPress={() => pickPhoto('camera')}
+        />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Button title="Da galeria" variant="secondary" icon={icons.gallery} onPress={() => pickPhoto('library')} />
+      </View>
+    </View>
+  );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag">
-        <SectionTitle>Foto</SectionTitle>
-        {photoUri ? <Image source={{ uri: photoUri }} style={styles.photo} contentFit="cover" /> : null}
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Button title={photoUri ? 'Nova foto' : 'Tirar foto'} variant="secondary" onPress={() => pickPhoto('camera')} />
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets>
+        {header}
+
+        <SectionTitle hint="Opcional, mas ajuda muito">Foto</SectionTitle>
+        {photoUri ? (
+          <>
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.photo}
+              contentFit="cover"
+              transition={150}
+              accessibilityLabel="Foto do problema"
+            />
+            {photoButtons}
+          </>
+        ) : (
+          <View style={styles.photoEmpty}>
+            <View style={styles.photoEmptyRow}>
+              <View style={styles.photoEmptyIcon}>
+                <Icon name={icons.addPhoto} size={24} color={colors.primary} />
+              </View>
+              <Text style={styles.photoEmptyText}>Uma foto ajuda a prefeitura a encontrar e entender o problema.</Text>
+            </View>
+            {photoButtons}
           </View>
-          <View style={{ flex: 1 }}>
-            <Button title="Da galeria" variant="secondary" onPress={() => pickPhoto('library')} />
-          </View>
-        </View>
+        )}
 
         <SectionTitle>Categoria</SectionTitle>
         <Controller
           control={control}
           name="category"
           render={({ field }) => (
-            <View style={styles.chips} accessibilityRole="radiogroup">
+            <View style={styles.tiles} accessibilityRole="radiogroup" accessibilityLabel="Categoria">
               {CATEGORIES.map((c) => (
-                <Chip key={c} label={CATEGORY_LABEL[c]} selected={field.value === c} onPress={() => field.onChange(c)} />
+                <OptionTile
+                  key={c}
+                  testID={`category-${c}`}
+                  label={CATEGORY_LABEL[c]}
+                  icon={CATEGORY_ICON[c]}
+                  selected={field.value === c}
+                  onPress={() => field.onChange(c)}
+                />
               ))}
             </View>
           )}
         />
-        {errors.category ? <Text style={styles.error}>{errors.category.message}</Text> : null}
+        {errors.category?.message ? <InlineError message={errors.category.message} /> : null}
 
         <Controller
           control={control}
@@ -129,60 +206,106 @@ export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submit
           render={({ field }) => (
             <TextField
               label="Descrição"
+              labelVariant="section"
               testID="report-description"
               placeholder="Ex.: buraco grande na faixa da direita, perto do nº 120"
               multiline
-              style={{ minHeight: 88, textAlignVertical: 'top' }}
+              style={{ minHeight: 96, textAlignVertical: 'top' }}
               value={field.value}
               onChangeText={field.onChange}
               onBlur={field.onBlur}
-              maxLength={500}
+              maxLength={DESCRIPTION_MAX}
               returnKeyType="done"
               submitBehavior="blurAndSubmit"
               error={errors.description?.message}
+              counter={{ value: field.value?.length ?? 0, max: DESCRIPTION_MAX }}
             />
           )}
         />
 
         <SectionTitle>Localização</SectionTitle>
-        <View style={styles.locationBox}>
-          {location.state.status === 'locating' ? (
-            <Text style={styles.muted}>Obtendo localização…</Text>
-          ) : hasLocation ? (
-            <>
-              <Text style={styles.locationText}>{addressText ?? 'Endereço indisponível (sem internet)'}</Text>
-              <Text style={styles.muted}>
-                {latitude.toFixed(5)}, {longitude.toFixed(5)}
-              </Text>
-            </>
-          ) : (
-            <Text style={styles.muted}>Sem localização</Text>
-          )}
+        <Card style={styles.locationCard}>
+          <View style={styles.locationRow}>
+            <View
+              style={[
+                styles.locationIcon,
+                hasLocation && !locating && { backgroundColor: colors.successSoft },
+                (location.state.status === 'denied' || location.state.status === 'error') && {
+                  backgroundColor: colors.dangerSoft,
+                },
+              ]}>
+              {locating ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <Icon
+                  name={location.state.status === 'denied' ? icons.locationOff : icons.pin}
+                  size={22}
+                  color={
+                    location.state.status === 'denied' || location.state.status === 'error'
+                      ? colors.danger
+                      : hasLocation
+                        ? colors.success
+                        : colors.primary
+                  }
+                />
+              )}
+            </View>
+            <View style={styles.locationBody} accessibilityLiveRegion="polite">
+              {locating ? (
+                <>
+                  <Text style={styles.locationTitle}>Obtendo localização…</Text>
+                  <Text style={styles.locationMeta}>Funciona mesmo sem internet.</Text>
+                </>
+              ) : hasLocation ? (
+                <>
+                  <Text style={styles.locationTitle}>{addressText ?? 'Endereço indisponível (sem internet)'}</Text>
+                  <Text style={styles.locationMeta}>
+                    {latitude.toFixed(5)}, {longitude.toFixed(5)}
+                  </Text>
+                </>
+              ) : location.state.status === 'denied' ? (
+                <>
+                  <Text style={styles.locationTitle}>Localização bloqueada</Text>
+                  <Text style={styles.locationMeta}>Permita o acesso à localização para registrar onde está o problema.</Text>
+                </>
+              ) : location.state.status === 'error' ? (
+                <>
+                  <Text style={styles.locationTitle}>Não encontramos sua localização</Text>
+                  <Text style={styles.locationMeta}>Confira se a localização do aparelho está ligada e tente de novo.</Text>
+                </>
+              ) : (
+                <Text style={styles.locationTitle}>Sem localização</Text>
+              )}
+            </View>
+          </View>
+          {errors.latitude?.message && !hasLocation && !locating ? <InlineError message={errors.latitude.message} /> : null}
           {location.state.status === 'denied' ? (
-            <Text style={styles.error}>Permita o acesso à localização para registrar onde está o problema.</Text>
+            <Button title="Abrir ajustes" variant="secondary" onPress={() => void Linking.openSettings()} />
           ) : null}
-          {location.state.status === 'error' ? <Text style={styles.error}>{location.state.message}</Text> : null}
-          {errors.latitude && !hasLocation ? <Text style={styles.error}>{errors.latitude.message}</Text> : null}
-          <Button
-            title={hasLocation ? 'Usar minha localização atual' : 'Obter localização'}
-            variant="secondary"
-            loading={location.state.status === 'locating'}
-            onPress={captureLocation}
-          />
-        </View>
+          {!locating ? (
+            <Button
+              title={hasLocation ? 'Usar minha localização atual' : 'Obter localização'}
+              variant={hasLocation ? 'ghost' : 'secondary'}
+              icon={icons.location}
+              onPress={captureLocation}
+            />
+          ) : null}
+        </Card>
 
         <SectionTitle>Andamento</SectionTitle>
         <Controller
           control={control}
           name="status"
           render={({ field }) => (
-            <View style={styles.chips} accessibilityRole="radiogroup">
-              {STATUSES.map((s) => (
-                <Chip key={s} label={STATUS_LABEL[s]} selected={field.value === s} onPress={() => field.onChange(s)} />
-              ))}
-            </View>
+            <SegmentedControl
+              accessibilityLabel="Andamento"
+              options={STATUS_OPTIONS}
+              value={field.value}
+              onChange={field.onChange}
+            />
           )}
         />
+        <Text style={styles.hint}>{STATUS_HINT[status]}</Text>
         {status !== 'aberto' ? (
           <Controller
             control={control}
@@ -204,9 +327,20 @@ export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submit
           />
         ) : null}
 
-        <View style={{ height: spacing.md }} />
+        {footer}
+      </ScrollView>
+
+      {/* Stays visible above the keyboard, so the user can save right after typing. */}
+      <View
+        style={[
+          styles.actionBar,
+          keyboardHeight > 0
+            ? { marginBottom: keyboardHeight, paddingBottom: spacing.md }
+            : { paddingBottom: Math.max(insets.bottom, spacing.md) },
+        ]}>
         <Button
           title={submitLabel}
+          size="large"
           loading={submitting}
           onPress={() => {
             Keyboard.dismiss();
@@ -214,26 +348,54 @@ export function ReportForm({ initialValues, initialPhotoUri, submitLabel, submit
           }}
           testID="submit-report"
         />
-        {footer}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: 48 },
-  row: { flexDirection: 'row', gap: spacing.md },
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, backgroundColor: colors.border },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  locationBox: {
-    gap: spacing.sm,
+  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
+  row: { flexDirection: 'row', gap: spacing.md, alignSelf: 'stretch' },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.lg, backgroundColor: colors.surfaceMuted },
+  photoEmpty: {
+    gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
-  locationText: { fontSize: 15, color: colors.text },
-  muted: { color: colors.textMuted, fontSize: 13 },
-  error: { color: colors.danger, fontSize: 13 },
+  photoEmptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoEmptyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  photoEmptyText: { ...font.footnote, color: colors.textMuted, flex: 1 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  locationCard: { gap: spacing.md, padding: spacing.md },
+  locationRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+  locationIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locationBody: { flex: 1, gap: spacing.xxs },
+  locationTitle: { ...font.callout, fontWeight: '600', color: colors.text },
+  locationMeta: { ...font.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  hint: { ...font.footnote, color: colors.textMuted, marginTop: -spacing.xs },
+  actionBar: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });
